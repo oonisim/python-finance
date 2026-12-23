@@ -5,3 +5,6 @@ __pycache__/
 data/
 raw/
 output/
+.coverage
+.pytest_cache/
+.ruff_cache/

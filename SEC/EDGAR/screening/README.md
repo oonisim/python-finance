@@ -8,27 +8,31 @@ The pipeline runs locally against SEC bulk ZIPs and DuckDB. It does not make tra
 
 ## Design
 
-```text
-SEC Company Facts + quarterly filing inventory + ticker snapshot
-                         |
-                screening application
-                 (typed rows, policies)
-                         |
-                    ScreenStore
-                         |
-             DuckDB provider / local views
-                         |
-            candidate CSVs and queryable database
+    CLI composition -> workflow -> normalize SEC -> typed facts
+                                    evidence ----> pure evaluator
+                                                        |
+                                                  ScreenSnapshot
+                                                    /        \
+                                                 CSV       ScreenStore
+                                                           /         \
+                                                   DuckDB adapter    alternate capable store
 
-            QueryService (trusted single SELECT)
-               /                         \
-       DuckDB provider                 Athena provider
-       local database                  optional remote database
-```
+    QueryService -> DuckDB query or Athena query (separate capability)
 
-`services/interfaces/database.py` defines read and local staging capabilities separately. The application depends on the interface, and the CLI selects a provider in `services/database.py`. DuckDB's local transaction, materialization SQL and CSV export are implemented in its provider; Athena does not pretend to provide those capabilities. A configured Athena provider can query an already populated remote database but does not upload local data or run this ingestion pipeline.
+The pure policy evaluator has no database dependency. The persistence port accepts a
+complete immutable snapshot; the DuckDB adapter only provides physical SQL schema,
+parameter-bound inserts and an atomic replacement. The query port is a separate
+capability, shared by the optional Athena adapter. Neither provider determines
+eligibility, and Athena does not pretend to support local transactions or ingestion.
 
-The common query contract accepts a trusted **single SELECT** (no CTE prefix, comments or additional statements) and returns column names and rows of strings/nulls. It is not an SQL portability guarantee, SQL-injection sandbox, or a substitute for least-privilege credentials. Provider-specific SQL and data type formatting can differ. Existing Athena SQL remains unchanged.
+The query port accepts a trusted single SELECT and returns column names and rows
+of strings/nulls. It is not a general SQL portability or security sandbox. The
+DuckDB query adapter is read-only, and disables engine external file access and
+unsigned extensions. Athena may query already published tables via an injected
+authorized client; no remote upload or query is implicit.
+
+The design follows [SERVICE_LAYER.md](https://github.com/oonisim/capability/blob/main/standard/system/SERVICE_LAYER.md).
+See [DESIGN.md](DESIGN.md) for module ownership, verification and limits.
 
 ## Run
 
@@ -49,23 +53,21 @@ export SEC_USER_AGENT="Your Organization contact@example.org"
   --tickers raw/company_tickers_exchange-2026-12-23.json \
   --quarterly raw/2025q3.zip raw/2025q4.zip raw/2026q1.zip raw/2026q2.zip raw/2026q3.zip \
   --year 2026 --as-of 2026-12-23 \
-  --db output/edgar.duckdb --output output
+  --db output/edgar-v2.duckdb --output output
 
-.venv/bin/python -m services.query_cli --provider duckdb --db output/edgar.duckdb \
+.venv/bin/python -m src.service.query_cli --provider duckdb --db output/edgar-v2.duckdb \
   --sql "SELECT cik,name,minimum_growth_pct FROM operating_candidates ORDER BY minimum_growth_pct DESC LIMIT 20"
 ```
 
 Use one writer per cache directory; the downloader validates and atomically renames files but does not coordinate concurrent writers. The rolling archive contains public information available when downloaded. A historical run needs a recorded snapshot, not an archive downloaded later renamed to an older date. The quarterly Financial Statement Data Sets are grouped by filing date; a quarterly file may not exist yet. The Company Facts archive supplements more recent filings. Use `--ciks 104169,320193` to exercise a limited subset; the run manifest records that restricted scope. The data and database can be large and remain outside version control.
 
-Optional remote query via a configured, authorized Athena workgroup (billable on AWS; **do not run it for the local workflow**):
+Athena support remains an optional injected-client query adapter. The caller must
+supply a scoped, authorized short-lived session; no AWS access was exercised by the
+screening workflow or tests. AWS remote queries may incur charges. See DESIGN.md
+for the capability boundary and authorization.
 
-```bash
-.venv/bin/python -m pip install boto3
-.venv/bin/python -m services.query_cli --provider athena --database my_database \
-  --workgroup my_workgroup --sql "SELECT column_name FROM existing_table LIMIT 10"
-```
-
-The Athena adapter uses the normal AWS credential chain and workgroup results configuration, with optional `--output-location` and `--region-name`. It checks asynchronous execution status, requests cancellation on polling timeout, and paginates results. Poll timeout is not a network-call or result-download deadline. Unit tests inject a fake Athena client; they incur no AWS charges.
+Use a fresh output database when moving from the original feature-branch version:
+the new provider materializes already-evaluated results as tables, not views.
 
 ## Inputs and evidence
 
@@ -101,13 +103,13 @@ cik,review_date,industry_status,industry_source_url,social_status,social_source_
 - `growth_candidates.csv`, `operating_candidates.csv`: intermediate screens only.
 - `consensus_matches.csv`: joined actuals and dated expected values per quarter.
 - `verified_screen.csv`: only mechanically screened, profitable, valuation-limited, fully attested four-quarter matches.
-- `run_manifest.json`: settings, input SHA-256 checksums and counts. The local database is rebuilt transactionally per run; public downloads are cached.
+- `run_manifest.json`: settings, input SHA-256 checksums and counts. The local database is rebuilt transactionally per run; public downloads are cached. DB commit and CSV/manifest publication are separate boundaries; rerun on output failure.
 
 ```bash
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-The synthetic fixtures test the entry point, Q4 derivation, repeatability, stale or missing evidence, strict thresholds and provider switching without AWS calls.
+The synthetic fixtures cover normalization, policy decisions, fail-closed evidence, independent workflow injection, static layer boundaries, repeatability, and provider switching without AWS calls.
 
 SEC sources: [financial statement data sets](https://www.sec.gov/data-research/sec-markets-data/financial-statement-data-sets), [Company Facts APIs and bulk datasets](https://www.sec.gov/search-filings/edgar-application-programming-interfaces), [SEC access guidance](https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data).
 
