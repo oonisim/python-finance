@@ -1,0 +1,12 @@
+{
+  "growth_floor": 5.0,
+  "pe_ceiling": 50.0,
+  "price_ceiling": 200.0,
+  "price_max_age_days": 7,
+  "review_max_age_days": 120,
+  "excluded_ciks": [320193, 789019, 1018724, 1326801, 1652044],
+  "excluded_symbols": ["GOOG", "GOOGL", "AAPL", "AMZN", "META", "MSFT", "NVDA", "AMD", "AVGO", "QCOM", "MU", "INTC", "AMAT", "LRCX", "KLAC", "ASML", "TSM", "AMKR", "TER", "ACLS", "ONTO", "COHU", "FORM", "UCTT", "ICHR", "MKSI", "ENTG", "CRDO", "ALAB", "FCX", "SCCO", "HBM", "ERO", "TGB", "TECK", "VRT", "SMCI", "DELL", "HPE", "CRWV", "NBIS", "IREN", "APLD", "CORZ", "CIFR", "WULF", "EQIX", "DLR", "ANET", "LITE", "FN", "ETN", "VST", "CEG", "GEV", "ORCL"],
+  "excluded_sic": [3674],
+  "excluded_sic_ranges": [[1000, 1499]],
+  "review_sic": [3550, 3559, 3571, 3572, 3577, 3661, 3663, 3669, 3670, 3672, 3679, 3825, 4911, 4931, 4932, 4941, 6798]
+}
