@@ -127,3 +127,8 @@ Starting from the latest year's **verified** securities, run the configurable sc
 For progressive execution, first provide just the 2026 and 2025 quarter files with `--latest 2026 --earliest 2025`. Collect the CIKs of rows whose `history_status` is `pass`, then run the 2024 single-year SEC screen using those CIKs only. Repeat with `--earliest 2024` and its quarter file; continue through 2022. This avoids processing eliminated securities in older years. The helper itself reads existing CSVs, not an automated data-fetch orchestration.
 
 The history helper walks newest to oldest and stops each security at the first failed year or missing evidence. It checks period continuity across years. It will not exempt a newer issuer unless `ipos.csv` independently attests the IPO date and first public earnings date, with source links and matching first reported quarter. Pre-public years may then be exempt, but a missing later quarter cannot. A partially reported latest year is unverified. The helper evaluates supplied historical evidence; it does not fetch analyst forecasts, IPO dates or precompute all five years automatically.
+
+## Enhanced quality and adoption overlay
+
+See [quality/README.md](quality/README.md) for risk, lifecycle, IPO-cohort,
+market-trend and independent-demand evidence workflows.

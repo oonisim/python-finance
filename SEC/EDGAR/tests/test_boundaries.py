@@ -6,7 +6,16 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-COMPOSITION_ROOTS = frozenset({"screening.cli", "src.service.query_cli", "src.service.database"})
+COMPOSITION_ROOTS = frozenset(
+    {
+        "screening.cli",
+        "src.service.query_cli",
+        "src.service.database",
+        "screening.quality.cli",
+        "screening.quality.download",
+        "screening.quality.market_download",
+    }
+)
 SDK = frozenset({"duckdb", "boto3", "botocore"})
 
 
