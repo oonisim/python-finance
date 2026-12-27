@@ -113,3 +113,42 @@ review; a temporary expansion investment is not automatically a failure. Expense
 (R&D, SG&A, stock compensation, labor if disclosed) are separate proxies, not all fixed
 costs or all wages. Missing annual workforce evidence stays unverified; do not infer
 FTE from SEC monetary tags or use unrelated TTM revenue as the annual denominator.
+
+### Foreign reporting: 20-F / 40-F / 6-K
+
+Foreign SEC companyfacts are parsed separately by original accession, taxonomy
+(US GAAP or IFRS), currency and genuine duration (annual, half-year or quarter).
+No half-year is treated as a quarter. Per-share units/scales must be verified against
+the original statement before valuation; country-specific reporting and customer
+funds/regulated financial institutions require specialist review. 20-F and 40-F annual
+results supply comparable annual facts; a 6-K qualifies for financial comparison only
+when its tagged fact or reviewed financial statement establishes the relevant period.
+
+Inventory actual filings, including untagged 6-K releases and their SEC exhibit index:
+
+```bash
+.venv/bin/python -m screening.quality.foreign_inventory --ciks 2099039,1322422,1853860,878518 \
+  --cache raw/submissions/2026-12-28 --since 2022-01-01 --as-of 2026-12-28 \
+  --output output/foreign-filings.csv
+```
+
+The recent submissions inventory does not guarantee full archived SEC history; older
+submissions archives listed by SEC require further fetching. All 6-Ks are marked
+needs_document_review; share buybacks and other events are not earnings releases.
+
+When companyfacts lacks the tagged interim release, use a *reviewed* source excerpt
+with `--foreign-interim` CSV columns ticker,period_end,prior_period_end,filed,basis,
+currency,source_url, each of revenue, eps, operating, income, cfo, capex, gross_profit,
+transaction_revenue, customer_funds_change, net_interest and matching prior_ fields.
+Use full currency units, not millions; EPS per share, not cents. Do not automatically
+rank SEC foreign funds/payments company cash flow as freely disposable cash. Customer
+funds liability changes can be subtracted as a separate cash flow proxy, not a fully
+normalized core FCF. The program preserves source and inter-period basis and does not
+claim foreign quarter history or an audited consensus pass. Untagged 6-K exhibit
+normalization is source-reviewed, not a universal autonomous HTML parser.
+
+Add `--download raw/foreign-documents` to acquire the original SEC annual filing and
+filing index for selected issuers. To fetch a specific 6-K (not every event filing),
+supply `--accessions 0000950142-26-003018` with the same command. Associated exhibit
+content still needs to be reviewed from the index where applicable. Document retrieval
+is separate from financial normalization.

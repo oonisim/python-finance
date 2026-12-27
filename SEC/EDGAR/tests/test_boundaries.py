@@ -14,6 +14,7 @@ COMPOSITION_ROOTS = frozenset(
         "screening.quality.cli",
         "screening.quality.download",
         "screening.quality.market_download",
+        "screening.quality.foreign_inventory",
     }
 )
 SDK = frozenset({"duckdb", "boto3", "botocore"})
