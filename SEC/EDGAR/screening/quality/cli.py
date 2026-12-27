@@ -13,6 +13,7 @@ from screening.quality.adoption import adoption_record
 from screening.quality.cohort import coverage
 from screening.quality.evaluation import QualityPolicy, investment_growth_track
 from screening.quality.integrity import integrity_record
+from screening.quality.scalability import scalability_record
 from screening.quality.trend import TREND_METRICS, classify_trend
 from screening.quality.workflow import evaluate, finish
 from src.service.provider.quality_data.sec import SecCompanyFacts
@@ -76,6 +77,7 @@ def main() -> None:  # pylint: disable=too-many-locals  # CLI IO and results
     parser.add_argument("--adoption", type=Path)
     parser.add_argument("--ipo", type=Path)
     parser.add_argument("--integrity", type=Path)
+    parser.add_argument("--workforce", type=Path)
     parser.add_argument("--as-of", type=date.fromisoformat, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--policy", type=Path)
@@ -96,6 +98,11 @@ def main() -> None:  # pylint: disable=too-many-locals  # CLI IO and results
         if args.integrity
         else {}
     )
+    workforce = (
+        {row["ticker"].upper(): scalability_record(row, args.as_of) for row in rows(args.workforce)}
+        if args.workforce
+        else {}
+    )
     results, evidence = [], []
     for row in rows(args.ledger):
         ticker = row["ticker"]
@@ -114,6 +121,7 @@ def main() -> None:  # pylint: disable=too-many-locals  # CLI IO and results
             **adoption.get(ticker.upper(), {"societal_adoption_status": "unknown"}),
         }
         record["trend_status"] = classify_trend(record)
+        record.update(workforce.get(ticker.upper(), {"scalability_status": "unverified"}))
         record["investment_growth_track"] = investment_growth_track(record, policy)
         record["coverage_cohort"] = coverage(
             observations, ipo.get(ticker.upper()), args.as_of, policy
@@ -162,6 +170,7 @@ def main() -> None:  # pylint: disable=too-many-locals  # CLI IO and results
                 "adoption_input": bool(args.adoption),
                 "ipo_input": bool(args.ipo),
                 "integrity_input": bool(args.integrity),
+                "workforce_input": bool(args.workforce),
             },
             indent=2,
         ),

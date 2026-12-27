@@ -60,6 +60,11 @@ def summarize(index, filings, evidence, eps, eps_status):  # pylint: disable=too
             "revenue",
             "income",
             "gross_profit",
+            "operating_expenses",
+            "rd",
+            "sga",
+            "stock_comp",
+            "labor",
             "operating",
             "cfo",
             "capex",
@@ -150,6 +155,9 @@ def summarize(index, filings, evidence, eps, eps_status):  # pylint: disable=too
             else None
         )
     metrics.update(cash_integrity(flows, balance))
+    for name in ("operating_expenses", "rd", "sga", "stock_comp", "labor"):
+        cost_ratio = ratio(flows[name].value, flows["revenue"].value)
+        metrics[f"{name}_revenue_pct"] = 100 * cost_ratio if cost_ratio is not None else None
     evidence.append(
         {
             "period_end": str(latest.end),

@@ -27,6 +27,11 @@ TAGS = {
     "eps": ("EarningsPerShareDiluted", "EarningsPerShareBasicAndDiluted"),
     "income": ("NetIncomeLoss", "ProfitLoss"),
     "gross_profit": ("GrossProfit",),
+    "operating_expenses": ("OperatingExpenses",),
+    "rd": ("ResearchAndDevelopmentExpense",),
+    "sga": ("SellingGeneralAndAdministrativeExpense",),
+    "stock_comp": ("ShareBasedCompensation",),
+    "labor": ("LaborAndRelatedExpense",),
     "da": (
         "DepreciationDepletionAndAmortization",
         "DepreciationDepletionAndAmortizationExpense",

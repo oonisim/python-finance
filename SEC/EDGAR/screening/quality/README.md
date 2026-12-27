@@ -97,3 +97,19 @@ historical snapshot. The repository contains no user portfolio, credentials or t
 Design: SEC and optional market acquisition live in service provider adapters; CLI is
 the explicit composition root; normalization, evaluation, cohort, trend and review policy
 are pure application modules. Static AST boundary tests enforce dependency direction.
+
+### Labor-light operating scale
+
+`--workforce` accepts a specifically reviewed annual comparison CSV:
+ticker,period_end,prior_period_end,source_url,comparable_basis,workforce_definition,
+average_fte,prior_average_fte,revenue,prior_revenue,gross_profit,prior_gross_profit,
+operating,prior_operating,cfo,prior_cfo,volume,prior_volume,personnel_cost,
+prior_personnel_cost,includes_outsourcing. Both boolean labels are yes/no. Use like-for-like
+average FTE, consistent accounting currency and workforce scope, full personnel costs
+including external contractors where evidenced, and real volume (not price only).
+Growing revenue, gross profit, operating income, CFO and volume per FTE should be reviewed
+with full per-unit cost. Staffing and contractor cost growing as fast as sales merits
+review; a temporary expansion investment is not automatically a failure. Expense tags
+(R&D, SG&A, stock compensation, labor if disclosed) are separate proxies, not all fixed
+costs or all wages. Missing annual workforce evidence stays unverified; do not infer
+FTE from SEC monetary tags or use unrelated TTM revenue as the annual denominator.
