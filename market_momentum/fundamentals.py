@@ -4,18 +4,19 @@ Dependencies
 ------------
 | Package | Required | Purpose |
 |---------|----------|---------|
-| csv, pathlib (stdlib) | yes | Source-reviewed CSV ingestion |
+| csv, pathlib, hashlib, io (stdlib) | yes | Single-snapshot CSV ingestion and identity |
 | dataclasses, datetime, math, collections.abc (stdlib) | yes | Evidence types and validation |
 
 Call Flow
 ---------
-load_evidence(path) -> _parse_row() -> FinancialEvidence tuple
+load_evidence(path, expected_sha256) -> read/hash/parse same bytes -> FinancialEvidence tuple
 assess(symbol, evidence, cutoff)
     -> _eligible() -> _select_latest() -> _comparable()
     -> growth/change arithmetic -> FinancialAssessment
 
 Pipeline/helper map
 -------------------
+load_evidence checks the expected snapshot hash before parsing the same bytes.
 _optional_date/_optional_float map only blank fields to None; _parse_row builds
 the dated immutable record. _eligible rejects future announcements; _select_latest
 resolves available revisions, with ambiguity reported explicitly. _comparable checks
@@ -34,9 +35,11 @@ Providers must not import application financial policy.
 """
 
 import csv
+import hashlib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from io import StringIO
 from math import isfinite
 from pathlib import Path
 
@@ -176,23 +179,32 @@ def _parse_row(row: Mapping[str, str]) -> FinancialEvidence:
     )
 
 
-def load_evidence(path: Path | str) -> tuple[FinancialEvidence, ...]:
-    """Read source-reviewed financial CSV without silently discarding bad rows.
+def load_evidence(
+    path: Path | str, *, expected_sha256: str | None = None
+) -> tuple[FinancialEvidence, ...]:
+    """Read and verify one source-reviewed financial CSV snapshot before parsing.
+
+    The optional expected digest identifies the exact bytes that are parsed; this
+    prevents a later filesystem change from silently invalidating source provenance.
 
     Args:
         path: Local UTF-8 CSV with required publication and fiscal identifiers.
+        expected_sha256: Exact lowercase SHA-256 hex of expected bytes, if pinned.
 
     Returns:
         Tuple of immutable FinancialEvidence records.
 
     Raises:
-        ValueError: Required columns or supplied values are invalid.
+        ValueError: Digest mismatch, decoding failure, missing columns or invalid values.
         OSError: CSV cannot be accessed.
 
     Usage::
         load_evidence("evidence.csv")
     """
-    with Path(path).open(encoding="utf-8-sig", newline="") as handle:
+    snapshot = Path(path).read_bytes()
+    if expected_sha256 is not None and hashlib.sha256(snapshot).hexdigest() != expected_sha256:
+        raise ValueError("Financial evidence SHA-256 mismatch")
+    with StringIO(snapshot.decode("utf-8-sig"), newline="") as handle:
         reader = csv.DictReader(handle)
         required = {"symbol", "reported_on", "period_end", "basis", "source_url"}
         if not required.issubset(reader.fieldnames or ()):

@@ -93,3 +93,61 @@ collector was deliberately not contacted. A genuine authorized recursive clone
 is still required to verify the pinned gitlink end to end. The EDGAR app is
 unchanged here; existing tests pass, future EDGAR shared telemetry migration is
 not asserted complete. Full A1/A6/A8 mandatory acceptance remains blocked.
+
+## Targeted follow-up verification (supersedes earlier coverage limitation)
+
+Candidate commit 6da465881d653efc5c0928809e614c01547f4cfe was independently
+read back via a fresh public clone: exact HEAD, mode-160000 gitlink, clean
+workspace, 72 tests passed, 156 histories and 440 transitions with the source-reviewed
+financial example. This follow-up strengthens the acceptance evidence.
+
+- **Finance source:** 138 BDD tests passed, Ruff all checks passed, Pylint
+  10.00/10. Exact combined measured coverage is 1117/1117 executable statements
+  and 292/292 branches (100%) across all new market_data and market_momentum modules.
+  Verified with explicitly authorized diagnostic private source and optional SDK
+  installed, including actual shared local provider and fake OTLP transport tests.
+  The public clone runs without private source; the two diagnostic tests skip
+  unless the operator supplies an authorized root. All production function
+  signatures declare typed parameters and returns.
+- Provider-level 70 tests cover all 411/411 statements and 122/122 branches;
+  core price/fiscal rule tests: 35, all 311/311 statements and 96/96 branches.
+  Removed redundant unreachable conditions instead of constructing invalid
+  histories contrary to the immutable nonempty contract.
+- Corrected cache point-in-time metadata integrity: cached retrieval metadata
+  must byte-match its archived content-addressed evidence in addition to the raw
+  payload hash. Corruption/tampering fails closed (this is local integrity, not
+  cryptographic source attestation). Old caches without archive evidence must
+  be refreshed. Malformed UTF-8/zone source data becomes typed failures.
+- Financial evidence is preserved via atomic replacement and SHA-256 verified on
+  the exact bytes parsed, not a second mutable file read. Code identity recorded
+  before execution. Explicit empty universe, invalid worker bound, duplicate
+  security and invalid replay scope reject without broadening the request.
+  Cancellation and unexpected errors retain structured shutdown status/redaction.
+- Shared telemetry records source bytes, history sessions and securities using
+  separately named metrics/units, not mislabeled counts. Fake OTLP factory
+  and transport failure/close tests prove explicit configuration and independent
+  classification outcomes. No real collector or socket contacted in these tests.
+  The shared-source replay is diagnostic, not a genuine authenticated clone.
+- Fresh Yahoo download into the hardened cache produced exactly 156 raw JSON
+  snapshots, 156 archive evidence JSONs and 156 request metadata pointers; all
+  sources available. Repeated cache-only local and shared diagnostic execution
+  produced the same aggregate stage counts and 440 transitions as above.
+  Financial-inclusive signals.csv and replay.csv each identical between modes:
+  signals SHA256 a1b1e89d9aba9b78fc257829ca228e5bd1488aff94a0ca8210126def8772ef11;
+  replay SHA256 7889f64e90d57c21bec069621dee4baa3d24b237b782cab33fa266aff9b9c48d.
+  Shared JSON lines: 1414 total, 631 correlated logs, 470 duration metrics, 156
+  source byte metrics, 156 session count metrics and 1 security count metric;
+  one propagated run ID and one trace ID on event records. Price/financial
+  quality remains independent of telemetry provider.
+
+**Remaining acceptance limitation:** all measured Finance statements/branches
+are now covered, and static/documentation/lint checks passed. A6/A8 authenticated
+private recursive submodule checkout and actual authorized external collector
+remain unverified. The tested private source was independently restored at
+exact pinned commit; no private code is included in public Finance commits.
+Separate private service delivery evidence does not establish the full combined
+deployment acceptance, nor does this branch migrate existing EDGAR to shared
+telemetry. The optional modern SDK emits known deprecation warnings for private
+service import paths; its reviewed pinned version and in-memory exporter test
+remain the supported compatibility evidence. No main merge or production
+collector activation is requested.

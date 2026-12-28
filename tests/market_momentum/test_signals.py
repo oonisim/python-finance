@@ -28,6 +28,7 @@ Production modules do not import tests; no provider, I/O or decision logic belon
 import unittest
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
+from itertools import pairwise
 from typing import Any
 
 from market_data.interface.history import Bar, History
@@ -288,6 +289,22 @@ class TestPriceTransitions(unittest.TestCase):
         result = scan(history_of([100.0] * 50))
         self.assertEqual(result.stage, "insufficient_history")
         self.assertIn("short breakout window", result.reason)
+
+
+    def test_replay_emits_only_stage_changes(self) -> None:
+        """Scenario: Consecutive identical stage classifications emit a single transition.
+
+        Given: Synthetic completed 70 constant closes then 110 twice and 99 twice.
+        When: replay() traverses each prefix.
+        Then: Breakout watch and failed breakout each appear exactly once.
+        Then: Adjacent transitions have distinct stage labels.
+        Test Condition: Repeated daily classifications are not duplicate historical events.
+        """
+        results = replay(history_of([100.0] * 70 + [110.0, 110.0, 99.0, 99.0]))
+        stages = tuple(result.stage for result in results)
+        self.assertEqual(stages.count("breakout_watch"), 1)
+        self.assertEqual(stages.count("failed_breakout"), 1)
+        self.assertTrue(all(left != right for left, right in pairwise(stages)))
 
 
 if __name__ == "__main__":

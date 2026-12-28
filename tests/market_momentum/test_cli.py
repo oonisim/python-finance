@@ -1,8 +1,10 @@
 """BDD integration at the public CLI boundary, no network or personal data."""
 
 import csv
+import importlib
 import json
 import os
+import runpy
 import subprocess
 import sys
 from datetime import date, timedelta
@@ -10,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from market_momentum import cli
 from market_momentum.cli import main
 
 
@@ -177,3 +180,84 @@ def test_main__invalid_configuration(tmp_path: Path, extra: list[str]) -> None:
     with pytest.raises(SystemExit) as error:
         main(args)
     assert error.value.code == 2
+
+
+def test_revision__unknown_without_git(tmp_path: Path) -> None:
+    """Scenario: executable outside a Git checkout.
+    Given: an empty temporary directory.
+    When: resolve code revision.
+    Then: revision equals unknown.
+    Test Condition: portability does not depend on a fake Git commit identifier.
+    """
+    assert cli._revision(tmp_path) == "unknown"  # pylint: disable=protected-access
+
+
+def test_main__module_entrypoint_help(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Scenario: executable module delegates to CLI.
+    Given: sys.argv with --help.
+    When: execute package __main__ through runpy and cli module as executable.
+    Then: each raises SystemExit with status exactly 0.
+    Test Condition: supported executable entry and compatibility entry are explicit.
+    """
+    monkeypatch.setattr(sys, "argv", ["market_momentum", "--help"])
+    assert importlib.import_module("market_momentum.__main__").__name__ == (
+        "market_momentum.__main__")
+    for module in ("market_momentum.__main__", "market_momentum.cli"):
+        with pytest.raises(SystemExit) as error:
+            runpy.run_module(module, run_name="__main__")
+        assert error.value.code == 0
+
+
+def test_main__missing_csv_argument_and_default_universe(tmp_path: Path) -> None:
+    """Scenario: documented config defaults and missing CSV argument.
+    Given: CLI with default universe and CSV provider without file.
+    When: invoke executable.
+    Then: status 2 and no report is written.
+    Test Condition: CSV source cannot degrade into an unintended Yahoo lookup.
+    """
+    assert main(["--provider", "csv", "--start", "2024-01-01", "--as-of", "2024-01-31",
+                 "--output", str(tmp_path / "out")]) == 2
+    assert not (tmp_path / "out").exists()
+
+
+def test_shared_path__verifies_exact_pin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Scenario: pinned checkout gate, structurally tested without authenticated clone.
+    Given: fake path markers; injected revision result different, then matching expected SHA.
+    When: validate shared service path before any imports.
+    Then: mismatch raises ValueError, exact revision resolves path.
+    Test Condition: identity gate rejects wrong SHA; this is not a private clone test.
+    """
+    import argparse  # pylint: disable=import-outside-toplevel
+    # This test covers only path state and revision check, not source authenticity.
+    monkeypatch.setattr(cli, "ROOT", tmp_path)
+    path = tmp_path / "vendor/service"
+    (path / "service/interface/telemetry").mkdir(parents=True)
+    (path / ".git").touch()
+    (path / "service/interface/telemetry/model.py").touch()
+    args = argparse.Namespace(service_test_root=None)
+    monkeypatch.setattr(cli, "_revision", lambda _: "wrong")
+    with pytest.raises(ValueError):
+        cli._shared_path(args)  # pylint: disable=protected-access
+    monkeypatch.setattr(cli, "_revision", lambda _: cli.SHARED_COMMIT)
+    assert cli._shared_path(args) == path.resolve()  # pylint: disable=protected-access
+
+
+@pytest.mark.parametrize("invalid", [
+    ["--workers", "0"], ["--symbols", ""],
+])
+def test_main__invalid_explicit_scope(
+    tmp_path: Path, invalid: list[str],
+) -> None:
+    """Scenario: empty scope or invalid worker bound.
+    Given: explicit CSV source and empty symbols or workers=0.
+    When: execute CLI.
+    Then: status 2 with no report.
+    Test Condition: explicitly empty universe never silently expands to default 156.
+    """
+    source = tmp_path / "history.csv"
+    _fixture(source)
+    args = _command(source, tmp_path / "out", tmp_path / "cache")[3:]
+    # Remove the prior replay flag, so request validation is the rejection boundary.
+    args = args[:args.index("--replay")]
+    assert main([*args, *invalid]) == 2
+    assert not (tmp_path / "out").exists()

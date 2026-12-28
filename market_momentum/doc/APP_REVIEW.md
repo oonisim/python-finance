@@ -22,3 +22,12 @@ unsuccessful span exception propagation, negative and non-rejection checks,
 pinned evidence hash, code snapshot hash and dirty flag, new output directory,
 separate assessment. Authenticated private submodule clone is not verified;
 diagnostic source replay is explicitly distinguished.
+
+Follow-up independently exercised temporal CSV boundaries, stale price with
+improving fiscal evidence, content-addressed financial SHA mismatch and atomic
+creation/replace failure, invalid empty/duplicate scope, cancellation and sanitized
+unexpected failure, shared fake exporter and degraded closure. Corrected source
+bytes/session/security metric identities and classification duration. All Finance
+production statement and branch paths were covered with the explicit diagnostic
+shared source available, with lint 10/10. The private authenticated Git checkout
+and external collector remain separate unverified release conditions.

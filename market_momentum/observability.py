@@ -147,4 +147,26 @@ class SharedHandler(LocalJsonHandler):
             super().emit(record)
             warning = logging.LogRecord(LOGGER_NAME, logging.WARNING, "", 0,
                                         "Shared telemetry degraded", (), None)
+            warning.operation, warning.outcome = "telemetry", "degraded"
             super().emit(warning)
+
+
+def counter_identity(operation: str) -> tuple[str, str]:
+    """Keep bytes, sessions, and security counts distinct in telemetry metrics.
+
+    Args:
+        operation: Safe boundary operation identifier.
+
+    Returns:
+        Metric name and unit matching the recorded count's physical meaning.
+
+    Usage:
+        counter_identity("snapshot_read") returns ("scanner.source.bytes", "By").
+    """
+    if operation.startswith("snapshot_"):
+        return "scanner.source.bytes", "By"
+    if operation == "history":
+        return "scanner.history.sessions", "1"
+    if operation == "scan":
+        return "scanner.securities", "1"
+    return "scanner.items", "1"

@@ -207,7 +207,7 @@ def scan(history: History, policy: Policy = DEFAULT_POLICY) -> Signal:
     explicit and financial or investment eligibility is evaluated separately.
 
     Args:
-        history: Validated provider-neutral history; no incomplete/live sessions.
+        history: Validated nonempty provider-neutral history; no incomplete/live sessions.
         policy: Injected immutable classification thresholds (default Policy).
 
     Returns:
@@ -216,11 +216,6 @@ def scan(history: History, policy: Policy = DEFAULT_POLICY) -> Signal:
     Usage::
         scan(history, Policy())
     """
-    if not history.bars:
-        return Signal(history.symbol, history.currency, None, history.source_url,
-                      "insufficient_history", "no session observations",
-                      calendar_completeness=history.calendar_completeness,
-                      snapshot_id=history.snapshot_id)
     evidence = _collect(history, policy)
     session = history.bars[-1]
     stage, reason = _classify(session.adjusted_close, evidence, policy)

@@ -30,6 +30,7 @@ import json
 from collections import Counter
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Any
 
 from market_momentum.workflow import ScanRequest, ScanResult
@@ -150,3 +151,33 @@ def write_report(
         encoding="utf-8",
     )
     return manifest
+
+
+def preserve_input_snapshot(path: Path, payload: bytes) -> None:
+    """Atomically preserve a content-addressed input without accepting corrupt bytes.
+
+    Args:
+        path: Caller-selected content-addressed snapshot path.
+        payload: Exact bytes whose digest determines the path.
+
+    Raises:
+        ValueError: Existing snapshot content conflicts with intended evidence.
+        OSError: Source snapshot cannot be written atomically.
+
+    Usage:
+        preserve_input_snapshot(cache / "sha.financial.csv", source_bytes)
+    """
+    if path.exists():
+        if path.read_bytes() != payload:
+            raise ValueError("financial snapshot integrity mismatch")
+        return
+    temp_path: Path | None = None
+    try:
+        with NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+            temp_path = Path(stream.name)
+            stream.write(payload)
+            stream.flush()
+        temp_path.replace(path)
+    finally:
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)

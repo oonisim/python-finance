@@ -8,9 +8,10 @@ Core mechanism: prove safe fallback without remote SDK, secrets or real network.
 import json
 import logging
 
+import pytest
 from pytest import CaptureFixture
 
-from market_momentum.observability import LogContext, SharedHandler
+from market_momentum.observability import LogContext, SharedHandler, counter_identity
 
 
 def test_emit__fallback_on_observational_failure(capsys: CaptureFixture[str]) -> None:
@@ -34,3 +35,22 @@ def test_emit__fallback_on_observational_failure(capsys: CaptureFixture[str]) ->
     assert records[0]["environment"] == records[0]["initiator"] == "test"
     assert records[1]["message"] == "Shared telemetry degraded"
     assert "secret-example" not in text
+
+
+@pytest.mark.parametrize(("operation", "expected"), [
+    ("snapshot_read", ("scanner.source.bytes", "By")),
+    ("snapshot_fetch", ("scanner.source.bytes", "By")),
+    ("history", ("scanner.history.sessions", "1")),
+    ("scan", ("scanner.securities", "1")),
+    ("other", ("scanner.items", "1")),
+])
+def test_counter_identity__preserves_units(
+    operation: str, expected: tuple[str, str],
+) -> None:
+    """Scenario: telemetry preserves count semantics.
+    Given: source bytes, history sessions, securities or an unknown operational count.
+    When: resolve the shared-service metric identity.
+    Then: metric name and unit equal the expected tuple.
+    Test Condition: snapshot bytes are never mislabeled as security or session records.
+    """
+    assert counter_identity(operation) == expected

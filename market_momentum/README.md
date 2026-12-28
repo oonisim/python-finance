@@ -111,3 +111,15 @@ CFO is blank because the source audit has non-comparable trailing/other-period C
 this is explicitly partial evidence, not a fabricated quarterly cash flow or pass.
 Add --financial-evidence market_momentum/examples/sec_edgar_controls.csv to the example
 scan and inspect financial fields independently of price stage.
+
+The hardened Yahoo cache binds each request metadata pointer to a retained
+content-addressed retrieval-evidence file as well as the raw snapshot. Legacy
+cache directories without those evidence files must be refreshed or replaced;
+the application does not manufacture missing historical retrieval evidence.
+
+For authorized shared-source diagnostic coverage tests, install the private
+service's declared optional requirements, then set
+MOMENTUM_DIAGNOSTIC_SERVICE_ROOT to the exact authorized service source root.
+Run python -m pytest with pytest-cov for market_momentum and market_data and
+branch coverage. Diagnostic tests remain skipped in an unauthenticated public
+clone. This is not a substitute for validating the authenticated pinned submodule.

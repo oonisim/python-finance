@@ -25,9 +25,10 @@ Test module owns synthetic fiscal fixtures and expectations only. Production doe
 not import it; it does not query filings or market data, implement policy or trade.
 """
 
+import hashlib
 import unittest
 from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -300,6 +301,81 @@ class TestFinancialAssessment(unittest.TestCase):
                 result = assess("TEST", (replace(evidence(), **overrides),), date(2025, 5, 2))
                 self.assertEqual(result.status, "partial")
                 self.assertIsNone(getattr(result, attribute))
+
+
+    def test_same_date_revision_order_uses_absolute_instant(self) -> None:
+        """Scenario: Reporting revisions use absolute UTC instants, not local clock text.
+
+        Given: Synthetic Q1 original at 20:00 UTC and revision at 17:00 UTC-04
+               (21:00 UTC) on the same publication date.
+        When: assess() evaluates 20:30 UTC and 21:30 UTC separately.
+        Then: Earlier revenue growth is +0.2; later revenue growth is -0.1.
+        Test Condition: Same-day aware timestamps are compared across offsets accurately.
+        """
+        row = replace(evidence(), reported_at=datetime(2025, 5, 1, 20, tzinfo=UTC))
+        offset = timezone(timedelta(hours=-4))
+        revised = replace(row, reported_at=datetime(2025, 5, 1, 17, tzinfo=offset), revenue=90)
+        for hour, expected in ((20, 0.2), (21, -0.1)):
+            with self.subTest(hour=hour):
+                cutoff = datetime(2025, 5, 1, hour, 30, tzinfo=UTC)
+                result = assess("TEST", (row, revised), cutoff.date(), as_of_instant=cutoff)
+                self.assertAlmostEqual(result.revenue_growth, expected)
+
+
+    def test_csv_evidence_matches_exact_hash(self) -> None:
+        """Scenario: Pinned evidence parses precisely the bytes matching its expected digest.
+
+        Given: One synthetic UTF-8 BOM CSV record and its SHA-256 hex digest.
+        When: load_evidence() is called with that exact digest.
+        Then: The returned record equals the one parsed in the unpinned mode.
+        Test Condition: SHA verification does not change decoding or valid evidence.
+        """
+        payload = (
+            "symbol,reported_on,period_end,basis,source_url\n"
+            "TEST,2025-05-01,2025-03-31,quarter,https://example.com/report"
+        ).encode("utf-8-sig")
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "snapshot.csv"
+            path.write_bytes(payload)
+            expected = hashlib.sha256(payload).hexdigest()
+            pinned = load_evidence(path, expected_sha256=expected)
+            self.assertEqual(pinned, load_evidence(path))
+            self.assertEqual(pinned[0].symbol, "TEST")
+
+    def test_csv_evidence_rejects_hash_mismatch(self) -> None:
+        """Scenario: A changed financial CSV must not inherit its earlier snapshot digest.
+
+        Given: Expected hash of synthetic TEST evidence with quarter basis;
+               source file replaced by valid content declaring annual basis.
+        When: load_evidence() is called with the original expected digest.
+        Then: ValueError with SHA-256 mismatch is raised.
+        Test Condition: A valid but changed input cannot acquire stale provenance.
+        """
+        original = (
+            b"symbol,reported_on,period_end,basis,source_url\n"
+            b"TEST,2025-05-01,2025-03-31,quarter,https://example.com/report"
+        )
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "changed.csv"
+            path.write_bytes(original.replace(b"quarter", b"annual"))
+            expected = hashlib.sha256(original).hexdigest()
+            with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+                load_evidence(path, expected_sha256=expected)
+
+    def test_csv_evidence_rejects_invalid_utf8(self) -> None:
+        """Scenario: Digest verification alone does not make invalid byte encoding valid evidence.
+
+        Given: Synthetic bytes containing invalid UTF-8 and matching SHA-256.
+        When: load_evidence() decodes the verified snapshot.
+        Then: UnicodeDecodeError is raised.
+        Test Condition: Malformed data is not silently decoded with replacement.
+        """
+        payload = b"symbol,reported_on,period_end,basis,source_url\n\xff"
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "bad-encoding.csv"
+            path.write_bytes(payload)
+            with self.assertRaises(UnicodeDecodeError):
+                load_evidence(path, expected_sha256=hashlib.sha256(payload).hexdigest())
 
 
 if __name__ == "__main__":

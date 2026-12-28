@@ -17,7 +17,7 @@ Pipeline / Helper Map
 ---------------------
 validate_request() rejects ambiguous identities and time intervals.
 require_aware() and parse_instant() establish timezone-aware UTC evidence.
-completed_session() enforces both retrieval and evaluation cutoffs.
+completed_session() and completed_session_date() share retrieval/evaluation cutoffs.
 ensure_fresh() rejects a latest observation more than seven calendar days before the
 requested local cutoff when exchange-calendar evidence is absent.
 Bar validates numeric observations; History validates identity and source metadata, session
@@ -342,13 +342,46 @@ def completed_session(
 
         is_closed = completed_session(session, "America/New_York", retrieved_at, as_of)
     """
+    return completed_session_date(
+        session.date, session.closed_at, exchange_timezone, fetched_at, instant
+    )
+
+
+def completed_session_date(
+    session_date: date, closed_at: datetime | None, exchange_timezone: str,
+    fetched_at: datetime, instant: datetime | None,
+) -> bool:
+    """Select eligible dates before parsing price values that may still be incomplete.
+
+    Both source adapters share this cutoff so an uncompleted Yahoo bar can be
+    excluded without treating its partial price/volume as an invalid completed bar.
+
+    Args:
+        session_date: Exchange-local date of a candidate source observation.
+        closed_at: Provider-attested aware close instant, if known.
+        exchange_timezone: IANA local exchange timezone.
+        fetched_at: Actual aware retrieval timestamp.
+        instant: Optional aware requested evaluation cutoff.
+
+    Returns:
+        True exactly when the candidate date is complete at both cutoffs.
+
+    Raises:
+        HistoryInvalid: Source or evaluation timestamp lacks timezone information.
+
+    Usage::
+
+        is_closed = completed_session_date(day, close, "America/New_York", fetched_at, None)
+    """
+    if closed_at is not None:
+        require_aware(closed_at)
     require_aware(fetched_at)
     if instant is not None:
         require_aware(instant)
     cutoff = min(fetched_at, instant) if instant is not None else fetched_at
     local_date = cutoff.astimezone(ZoneInfo(exchange_timezone)).date()
-    return session.date < local_date or (
-        session.date == local_date and session.closed_at is not None and session.closed_at <= cutoff
+    return session_date < local_date or (
+        session_date == local_date and closed_at is not None and closed_at <= cutoff
     )
 
 

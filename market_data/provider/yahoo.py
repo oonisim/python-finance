@@ -16,12 +16,13 @@ YahooHistoryProvider.fetch()
     ├── _snapshot()
     │   ├── verified cache pointer -> exact bytes and retrieval timestamp
     │   └── _download() -> raw SHA-256 -> atomic persist + evidence
-    └── _parse() -> _chart() -> _bars() -> Bar / completed_session() -> History
+    └── _parse() -> _chart() -> _bars() -> completed_session_date() / Bar -> History
 
 Pipeline / Helper Map
 ---------------------
 _timestamp and _url pad UTC query boundaries for exchange-local date filtering.
-_sha fingerprints original bytes. _read_cache validates pointers; _preserve_snapshot gives
+_sha fingerprints original bytes. _read_cache verifies pointer against immutable evidence;
+_preserve_snapshot gives
 new raw evidence an append-only digest before publishing its request pointer.
 _utc_epoch and _regular_close normalize source
 timestamps. _chart rejects ambiguous result payloads. _indicator_arrays checks parallel array
@@ -63,7 +64,7 @@ from market_data.interface.history import (
     HistoryError,
     HistoryInvalid,
     HistoryUnavailable,
-    completed_session,
+    completed_session_date,
     ensure_fresh,
     parse_instant,
     require_aware,
@@ -262,7 +263,10 @@ class YahooHistoryProvider:  # pylint: disable=too-few-public-methods  # One-ope
         return self._preserve_snapshot(payload, source, pointer)
 
     def _read_cache(self, pointer: Path, source: str) -> tuple[bytes, datetime, str]:
-        """Recover an exact prior source response after verifying its fingerprint.
+        """Recover prior source bytes after verifying raw and metadata fingerprints.
+
+        The original retrieval timestamp is part of point-in-time evidence. A
+        mutable pointer must still match the archived retrieval record.
 
         Args:
             pointer: Request-keyed metadata path.
@@ -279,7 +283,11 @@ class YahooHistoryProvider:  # pylint: disable=too-few-public-methods  # One-ope
             payload, fetched_at, digest = provider._read_cache(pointer, source)
         """
         try:
-            metadata = json.loads(pointer.read_text(encoding="utf-8"))
+            pointer_bytes = pointer.read_bytes()
+            evidence = self.cache_dir / f"{_sha(pointer_bytes)}.evidence.json"
+            if evidence.read_bytes() != pointer_bytes:
+                raise HistoryInvalid("cached retrieval metadata provenance mismatch")
+            metadata = json.loads(pointer_bytes)
             digest = metadata["snapshot_id"]
             if len(digest) != 64 or any(ch not in "0123456789abcdef" for ch in digest):
                 raise HistoryInvalid("invalid cached snapshot digest")
@@ -411,7 +419,7 @@ def _chart(payload: bytes) -> dict[str, Any]:
         if len(chart["result"]) != 1:
             raise HistoryInvalid("ambiguous Yahoo chart result")
         return chart["result"][0]
-    except (TypeError, KeyError, IndexError, json.JSONDecodeError) as error:
+    except (TypeError, KeyError, IndexError, UnicodeError, json.JSONDecodeError) as error:
         raise HistoryInvalid("malformed Yahoo chart response") from error
 
 
@@ -460,8 +468,6 @@ def _bars(  # pylint: disable=too-many-arguments,too-many-positional-arguments,t
     """
     regular_close = _regular_close(result["meta"])
     timestamps, adjusted, volume, closes = _indicator_arrays(result)
-    cutoff = min(fetched_at, instant) if instant is not None else fetched_at
-    cutoff_day = cutoff.astimezone(local_zone).date()
     bars: list[Bar] = []
     observed: list[date] = []
     for index, stamp in enumerate(timestamps):
@@ -471,14 +477,11 @@ def _bars(  # pylint: disable=too-many-arguments,too-many-positional-arguments,t
         observed.append(day)
         closed_at = (regular_close if regular_close is not None
                      and regular_close.astimezone(local_zone).date() == day else None)
-        # Exclude an uncompleted session before parsing a potentially partial price.
-        if day > cutoff_day or (day == cutoff_day and (
-            closed_at is None or closed_at > cutoff
-        )):
+        # Select by the shared temporal contract before parsing a potentially
+        # partial source price/volume, which must not invalidate earlier sessions.
+        if not completed_session_date(day, closed_at, local_zone.key, fetched_at, instant):
             continue
-        session = Bar(day, adjusted[index], volume[index], closes[index], closed_at)
-        if completed_session(session, local_zone.key, fetched_at, instant):
-            bars.append(session)
+        bars.append(Bar(day, adjusted[index], volume[index], closes[index], closed_at))
     if observed != sorted(set(observed)):
         raise HistoryInvalid("duplicate or unordered Yahoo session timestamps")
     return tuple(bars)
@@ -564,5 +567,8 @@ def _parse(  # pylint: disable=too-many-arguments,too-many-positional-arguments
             split_coverage="unknown", calendar_completeness="unknown",
             snapshot_id=digest, fetched_at=fetched_at,
         )
-    except (KeyError, TypeError, IndexError, AttributeError, ZoneInfoNotFoundError) as error:
+    except (KeyError, TypeError, IndexError, AttributeError, ZoneInfoNotFoundError,
+            ValueError) as error:
+        if isinstance(error, HistoryInvalid):
+            raise
         raise HistoryInvalid("Yahoo response lacks required exchange/history metadata") from error

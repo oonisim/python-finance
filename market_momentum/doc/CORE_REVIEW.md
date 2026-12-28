@@ -18,3 +18,11 @@ implementation acceptance still depends on integrated gates.
 The only lint suppressions in the core modules are scoped
 `too-many-instance-attributes` on immutable DTO/threshold schemas. The field sets
 are the documented portable evidence schema, not multiple behavioral concerns.
+
+Scanner consumes only nonempty History values validated by the stable port. The old
+defensive empty-history fallback was removed rather than bypassing immutable validation
+to fabricate coverage; empty observations are a provider-contract rejection.
+
+Financial evidence now optionally pins a lowercase SHA-256 digest, reading bytes once
+and parsing only that verified snapshot. This preserves provenance under a source-file
+change while retaining input/storage responsibility in the loader rather than workflow.

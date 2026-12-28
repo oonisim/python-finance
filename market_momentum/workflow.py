@@ -151,6 +151,7 @@ def _observe(
         extra={"operation": "history", "outcome": "ok", "count": len(history.bars),
                "duration_ms": (monotonic() - start) * 1000},
     )
+    classification_start = monotonic()
     price = scan(history, request.policy)
     session = history.bars[-1]
     # A price signal at the close must not incorporate financial releases after that close.
@@ -183,7 +184,7 @@ def _observe(
     logger.info(
         "Classification completed",
         extra={"operation": "classify", "outcome": "ok", "signal": price.stage,
-               "duration_ms": (monotonic() - start) * 1000},
+               "duration_ms": (monotonic() - classification_start) * 1000},
     )
     return Observation(_signal_record(price), asdict(financial), lineage, transitions)
 

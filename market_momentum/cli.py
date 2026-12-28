@@ -55,9 +55,10 @@ from market_momentum.observability import (
     LocalJsonHandler,
     LogContext,
     SharedHandler,
+    counter_identity,
 )
 from market_momentum.policy import Policy
-from market_momentum.report import ReportProvenance, digest, write_report
+from market_momentum.report import ReportProvenance, digest, preserve_input_snapshot, write_report
 from market_momentum.workflow import ScanRequest, run
 
 ROOT: Path = Path(__file__).resolve().parent.parent
@@ -212,16 +213,21 @@ def _shared_handler(
                         Level(record.levelname), record.name, record.getMessage(),
                         attributes=fields,
                     ), context=span.context)
+                    delivered = status == Status.OK
+                    operation = getattr(record, "operation", "unknown")
                     if hasattr(record, "count"):
-                        provider.add_counter("scanner.records", record.count, attributes=(
-                            ("operation", getattr(record, "operation", "unknown")),
-                        ))
-                    if hasattr(record, "duration_ms"):
-                        provider.record_histogram(
-                            "scanner.duration", record.duration_ms, unit="ms",
-                            attributes=(("operation", getattr(record, "operation", "unknown")),),
+                        metric, unit = counter_identity(operation)
+                        count_status = provider.add_counter(
+                            metric, record.count, unit=unit, attributes=(("operation", operation),)
                         )
-                    return status == Status.OK
+                        delivered = delivered and count_status == Status.OK
+                    if hasattr(record, "duration_ms"):
+                        duration_status = provider.record_histogram(
+                            "scanner.duration", record.duration_ms, unit="ms",
+                            attributes=(("operation", operation),),
+                        )
+                        delivered = delivered and duration_status == Status.OK
+                    return delivered
                 yield SharedHandler(
                     LogContext(run_id, args.environment, args.provider, args.initiator),
                     emit_shared=emit,
@@ -231,9 +237,11 @@ def _shared_handler(
                 fallback = LocalJsonHandler(
                     LogContext(run_id, args.environment, args.provider, args.initiator)
                 )
-                fallback.emit(logging.LogRecord(
+                record = logging.LogRecord(
                     LOGGER_NAME, logging.WARNING, "", 0, "Shared telemetry close degraded", (), None
-                ))
+                )
+                record.operation, record.outcome = "telemetry", "degraded"
+                fallback.emit(record)
                 fallback.close()
     finally:
         sys.path.remove(str(path))
@@ -365,7 +373,7 @@ def _symbols(args: argparse.Namespace) -> tuple[str, ...]:
 
         symbols = _symbols(args)
     """
-    if args.symbols:
+    if args.symbols is not None:
         return tuple(symbol.strip().upper() for symbol in args.symbols.split(",") if symbol.strip())
     path = args.universe or ROOT / "market_momentum" / "config" / "universe.txt"
     return tuple(line.strip().upper() for line in path.read_text(encoding="utf-8").splitlines()
@@ -421,11 +429,8 @@ def _financial_input(args: argparse.Namespace) -> tuple[tuple[FinancialEvidence,
     fingerprint = hashlib.sha256(raw).hexdigest()
     args.cache_dir.mkdir(parents=True, exist_ok=True)
     snapshot = args.cache_dir / f"{fingerprint}.financial.csv"
-    if snapshot.exists() and snapshot.read_bytes() != raw:
-        raise ValueError("financial snapshot integrity mismatch")
-    if not snapshot.exists():
-        snapshot.write_bytes(raw)
-    return load_evidence(snapshot), fingerprint
+    preserve_input_snapshot(snapshot, raw)
+    return load_evidence(snapshot, expected_sha256=fingerprint), fingerprint
 
 
 def _code_hash() -> str:
@@ -506,8 +511,8 @@ def _execute_request(args: argparse.Namespace, logger: logging.Logger) -> int:
     if args.output.exists() and any(args.output.iterdir()):
         raise ValueError("output directory must be new or empty")
     logger.info("Ready", extra={"operation": "readiness", "outcome": "ok"})
-    result = run(request, provider, logger)
     provenance = ReportProvenance(args.provider, _revision(ROOT), _code_hash(), fingerprint)
+    result = run(request, provider, logger)
     manifest = write_report(args.output, result, request, provenance)
     print(json.dumps({"stage_counts": manifest["stage_counts"],
                       "replay_count": manifest["replay_count"]}, sort_keys=True))
