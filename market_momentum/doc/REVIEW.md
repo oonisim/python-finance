@@ -31,3 +31,11 @@ full integrated release. These are included in the amendment below.
 
 No independent approval of existing prototype or implementation has been given.
 Exit criteria remain mandatory.
+
+## Review 2 — amended design
+
+**PASS for implementation only**, no conceptual blockers remain. Exact initiator/
+execution environment and lifecycle evidence, plus baseline delivery evidence,
+remain required. Implementation review and measured acceptance outcomes are
+recorded in IMPLEMENTATION_EVIDENCE.md and boundary review documents. Neither
+design approval nor passing tests implies full release acceptance.
