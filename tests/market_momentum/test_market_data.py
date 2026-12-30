@@ -206,6 +206,27 @@ class MarketDataContractTest(unittest.TestCase):
             self.assertEqual(first.exchange_timezone, second.exchange_timezone)
             self.assertEqual(first.split_coverage, second.split_coverage)
 
+    def test_yahoo_pence_quotes_normalize_to_pounds(self) -> None:
+        """UK minor-unit quotes become GBP without altering volume or raw evidence."""
+        for unit in ("GBp", "GBX", "GBP"):
+            with self.subTest(unit=unit), tempfile.TemporaryDirectory() as folder:
+                chart = _fixture()
+                result = chart["chart"]["result"][0]
+                result["meta"]["currency"] = unit
+                result["indicators"]["quote"][0]["close"] = [1010, 1120]
+                result["indicators"]["adjclose"][0]["adjclose"] = [1000, 1100]
+                transport = _transport(chart)
+                yahoo = YahooHistoryProvider(Path(folder), transport=transport,
+                                             clock=lambda: AFTER_CLOSE)
+                history = yahoo.fetch("BE", START, END, as_of_instant=AFTER_CLOSE)
+                divisor = 1 if unit == "GBP" else 100
+                self.assertEqual(history.currency, "GBP")
+                self.assertEqual(history.bars[0].adjusted_close, 1000 / divisor)
+                self.assertEqual(history.bars[0].raw_close, 1010 / divisor)
+                self.assertEqual(history.bars[0].volume, 100)
+                self.assertEqual(history.snapshot_id,
+                                 hashlib.sha256(transport("", 0)).hexdigest())
+
     def test_csv_snapshot_lineage(self) -> None:
         """Scenario: Original export snapshot and actual byte digest remain distinct.
 

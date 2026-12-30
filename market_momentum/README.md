@@ -28,6 +28,8 @@ universe lists the 154 EDGAR overlay securities plus BE and ENR.DE from December
 For identical offline snapshots, rerun with the same dates, cache directory,
 scope/policy and `--cache-only`. `--refresh` explicitly fetches new snapshots.
 Yahoo's chart endpoint is unofficial, may fail, and has no guaranteed availability.
+Explicit GBp/GBX pence quotes are converted to GBP at the Yahoo provider boundary;
+raw and adjusted closes are both divided by 100, with original snapshots retained.
 No credentials or paid entitlements are required. Outputs retain unavailable
 symbols; exit status 2 when all sources are unavailable. Carry out a full
 fundamentals/adoption/independent-demand check before treating a signal as actionable.

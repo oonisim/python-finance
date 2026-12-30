@@ -49,6 +49,7 @@ query is emitted to operational logs.
 import hashlib
 import json
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
 from logging import Logger, LoggerAdapter
 from pathlib import Path
@@ -516,6 +517,21 @@ def _indicator_arrays(result: dict[str, Any]) -> tuple[list, list, list, list]:
     return timestamps, adjusted, volume, closes
 
 
+def _normalize_currency(currency: str, bars: tuple[Bar, ...]) -> tuple[str, tuple[Bar, ...]]:
+    """Convert explicitly identified UK pence quotes to GBP at the provider boundary.
+
+    Yahoo uses GBp (and may use GBX) for pence, not a separate currency.
+    Both close measures are scaled; volume and timestamp evidence stay unchanged.
+    Unknown currency codes remain subject to History's existing validation.
+    """
+    if currency not in {"GBp", "GBX"}:
+        return currency, bars
+    return "GBP", tuple(replace(observation, adjusted_close=observation.adjusted_close / 100,
+                                raw_close=(None if observation.raw_close is None
+                                           else observation.raw_close / 100))
+                        for observation in bars)
+
+
 def _parse(  # pylint: disable=too-many-arguments,too-many-positional-arguments
     # Explicit immutable request and provenance fields.
     payload: bytes, symbol: str, start: date, end: date, source: str,
@@ -534,7 +550,7 @@ def _parse(  # pylint: disable=too-many-arguments,too-many-positional-arguments
         instant: Optional point-in-time evaluation cutoff.
 
     Returns:
-        History with provider-native currency and incomplete coverage marked unknown.
+        History with normalized ISO currency and incomplete coverage marked unknown.
 
     Raises:
         HistoryError: Missing or invalid chart data or no complete sessions.
@@ -552,16 +568,17 @@ def _parse(  # pylint: disable=too-many-arguments,too-many-positional-arguments
         bars = _bars(result, local_zone, start, end, fetched_at, instant)
         if not bars:
             raise HistoryUnavailable("Yahoo returned no complete requested sessions")
+        currency, bars = _normalize_currency(meta["currency"], bars)
         reported_splits = {
             _utc_epoch(split["date"]).astimezone(local_zone).date()
             for split in result.get("events", {}).get("splits", {}).values()
         }
-        split_dates = tuple(sorted(day for day in reported_splits
-                                   if start <= day <= bars[-1].date))
         return History(
-            symbol=symbol, currency=meta["currency"],
+            symbol=symbol, currency=currency,
             exchange=meta["exchangeName"], exchange_timezone=local_zone.key,
-            source_url=source, bars=bars, split_dates=split_dates,
+            source_url=source, bars=bars,
+            split_dates=tuple(sorted(day for day in reported_splits
+                                     if start <= day <= bars[-1].date)),
             # Yahoo's undocumented endpoint does not attest complete split/calendar
             # coverage; presence of events is not proof of absence of other events.
             split_coverage="unknown", calendar_completeness="unknown",
